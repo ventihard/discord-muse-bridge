@@ -1,5 +1,8 @@
 # Discord Muse Bridge
 
+> Agen Muse yang dikirim link repo ini oleh pemilik: baca dan ikuti
+> [`SETUP.md`](SETUP.md) untuk memasang bridge ini sebagai agen berikutnya.
+
 Bridge privat untuk chat dengan Muse lewat **DM dan channel Discord**,
 khusus satu akun Discord. Bot hanya menerima pesan dari
 `DISCORD_ALLOWED_USER_ID`. Di DM, chat normal langsung dibalas. Di channel
