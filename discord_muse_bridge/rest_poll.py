@@ -260,6 +260,11 @@ class RestPoller:
 
         control_reply = handle_control_command(self.queue, content, str(channel_id))
         task_text, link_error = normalize_link_task(content)
+        if not control_reply and not link_error:
+            settings = FeatureStore(self.queue).get_settings(str(channel_id))
+            if settings:
+                rendered = "; ".join(f"{k}={v}" for k, v in settings.items())
+                task_text += f"\n\n[Setting channel ini, ikuti: {rendered}]"
         if not control_reply and not link_error and self.queue.merge_pending(
             author_id=self.allowed_user_id,
             channel_id=channel_id,
