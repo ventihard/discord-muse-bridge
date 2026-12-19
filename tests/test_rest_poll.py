@@ -116,3 +116,18 @@ def test_untagged_channel_chat_does_not_wake_agent(tmp_path):
     assert poller.queue.pending_count() == 0
     assert poller.poll_once()["enqueued"] == 1
     assert poller.queue.list_pending()[0].content == "halo"
+
+
+def test_outbox_claim_prevents_duplicate_sends(tmp_path):
+    rest = FakeRest()
+    poller = RestPoller(data_dir=tmp_path, allowed_user_id="42", rest=rest)
+    poller.queue.enqueue(
+        discord_message_id="501",
+        author_id="42",
+        channel_id="555",
+        content="tes",
+        reply_channel_id="555",
+    )
+    poller.queue.complete("501", "balasan")
+    assert len(poller.queue.claim_outbox()) == 1
+    assert poller.queue.claim_outbox() == []

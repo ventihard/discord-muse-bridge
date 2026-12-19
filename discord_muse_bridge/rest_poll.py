@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import mimetypes
 import os
@@ -325,7 +326,7 @@ class RestPoller:
 
     def send_outbox(self) -> int:
         sent = 0
-        for message in self.queue.list_outbox():
+        for message in self.queue.claim_outbox():
             channel_id = message.reply_channel_id or message.channel_id
             try:
                 chunks = chunk_text(message.reply_text or "")
@@ -383,6 +384,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.me:
         print(json.dumps(poller.rest.me()))
         return 0
+    lock_handle = None
+    if not args.once:
+        args.data_dir.mkdir(parents=True, exist_ok=True)
+        lock_handle = open(args.data_dir / "rest-poll.lock", "w")
+        try:
+            fcntl.flock(lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(json.dumps({"already_running": True}), flush=True)
+            return 0
     while True:
         print(json.dumps(poller.poll_once()), flush=True)
         if args.once:

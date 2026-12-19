@@ -138,6 +138,10 @@ class BridgeQueue:
                 conn.execute(
                     "ALTER TABLE messages ADD COLUMN reply_channel_id TEXT"
                 )
+            if "reply_claimed_at" not in columns:
+                conn.execute(
+                    "ALTER TABLE messages ADD COLUMN reply_claimed_at TEXT"
+                )
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS meta (
@@ -332,10 +336,48 @@ class BridgeQueue:
             ).fetchall()
             return [Message.from_row(row) for row in rows]
 
+    def claim_outbox(
+        self, limit: int = 20, max_attempts: int = 5, stale_seconds: float = 180.0
+    ) -> list[Message]:
+        """Atomically claim pending replies for exactly one sender.
+
+        The background poller and a worker's one-shot poll can run at the
+        same moment. Listing the outbox without claiming let both see the
+        same pending reply and send identical duplicates before either
+        marked it sent. A claim left by a crashed sender is reclaimed
+        after ``stale_seconds``.
+        """
+        stale_before = (
+            datetime.now(timezone.utc) - timedelta(seconds=stale_seconds)
+        ).isoformat()
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "UPDATE messages SET reply_status='pending', "
+                "reply_claimed_at=NULL WHERE reply_status='sending' "
+                "AND (reply_claimed_at IS NULL OR reply_claimed_at < ?)",
+                (stale_before,),
+            )
+            rows = conn.execute(
+                "SELECT * FROM messages WHERE reply_status='pending' "
+                "AND send_attempts < ? ORDER BY created_at ASC LIMIT ?",
+                (max_attempts, limit),
+            ).fetchall()
+            claimed_at = _now()
+            for row in rows:
+                conn.execute(
+                    "UPDATE messages SET reply_status='sending', "
+                    "reply_claimed_at=? WHERE discord_message_id=? "
+                    "AND reply_status='pending'",
+                    (claimed_at, row["discord_message_id"]),
+                )
+            return [Message.from_row(row) for row in rows]
+
     def mark_sent(self, discord_message_id: str) -> None:
         with self._connect() as conn:
             conn.execute(
-                "UPDATE messages SET reply_status='sent', sent_at=?, error=NULL "
+                "UPDATE messages SET reply_status='sent', sent_at=?, "
+                "reply_claimed_at=NULL, error=NULL "
                 "WHERE discord_message_id=?",
                 (_now(), str(discord_message_id)),
             )
@@ -343,7 +385,8 @@ class BridgeQueue:
     def mark_send_failed(self, discord_message_id: str, error: str) -> None:
         with self._connect() as conn:
             conn.execute(
-                "UPDATE messages SET send_attempts=send_attempts+1, error=? "
+                "UPDATE messages SET send_attempts=send_attempts+1, "
+                "reply_status='pending', reply_claimed_at=NULL, error=? "
                 "WHERE discord_message_id=?",
                 (error[:2000], str(discord_message_id)),
             )
@@ -414,7 +457,8 @@ class BridgeQueue:
                 if row["status"] in result:
                     result[row["status"]] = int(row["n"])
             row = conn.execute(
-                "SELECT COUNT(*) AS n FROM messages WHERE reply_status='pending'"
+                "SELECT COUNT(*) AS n FROM messages "
+                "WHERE reply_status IN ('pending','sending')"
             ).fetchone()
             result["reply_pending"] = int(row["n"])
         return result

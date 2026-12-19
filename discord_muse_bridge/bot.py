@@ -355,7 +355,7 @@ class BridgeBot(discord.Client):
 
     @tasks.loop(seconds=2)
     async def send_outbox(self) -> None:
-        for item in self.queue.list_outbox(limit=5):
+        for item in self.queue.claim_outbox(limit=5):
             try:
                 if item.reply_channel_id:
                     # Replies may only go back to the configured private group
