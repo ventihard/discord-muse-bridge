@@ -1,0 +1,10 @@
+services:
+  discord-muse-bridge:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      BRIDGE_DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
