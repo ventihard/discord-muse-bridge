@@ -1,0 +1,23 @@
+[Unit]
+Description=Private Discord DM bridge for Muse
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=REPLACE_WITH_SERVICE_USER
+WorkingDirectory=/ABSOLUTE/PATH/discord-muse-bridge
+EnvironmentFile=/ABSOLUTE/PATH/private/discord-muse-bridge.env
+ExecStart=/ABSOLUTE/PATH/discord-muse-bridge/.venv/bin/discord-muse-bridge-bot
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/ABSOLUTE/PATH/discord-muse-bridge/data
+
+[Install]
+WantedBy=default.target
