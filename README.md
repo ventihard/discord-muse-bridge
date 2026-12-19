@@ -179,7 +179,7 @@ channel yang men-tag agen.
   --guild-id DISCORD_GUILD_ID \
   --bot-id DISCORD_BOT_ID \
   --agent-name 'Onti Mus' \
-  --interval 1
+  --interval 2
 ```
 
 Jalur ini khusus lingkungan Muse dengan custom connector Discord Bot;

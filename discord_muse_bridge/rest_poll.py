@@ -415,8 +415,15 @@ def main(argv: list[str] | None = None) -> int:
         except BlockingIOError:
             print(json.dumps({"already_running": True}), flush=True)
             return 0
+    last_log = 0.0
     while True:
-        print(json.dumps(poller.poll_once()), flush=True)
+        result = poller.poll_once()
+        now = time.monotonic()
+        # Log activity immediately, otherwise one heartbeat per minute so
+        # the watchdog can tell the poller is alive without flooding disk.
+        if args.once or any(result.values()) or now - last_log >= 60:
+            print(json.dumps(result), flush=True)
+            last_log = now
         if args.once:
             return 0
         time.sleep(max(1.0, args.interval))
