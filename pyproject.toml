@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "discord-muse-bridge"
+version = "0.1.0"
+description = "Private one-user Discord DM bridge for a personal Muse agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["discord.py>=2.4,<3"]
+
+[project.scripts]
+discord-muse-bridge = "discord_muse_bridge.cli:main"
+discord-muse-bridge-bot = "discord_muse_bridge.bot:main"
+
+[tool.setuptools.packages.find]
+include = ["discord_muse_bridge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
