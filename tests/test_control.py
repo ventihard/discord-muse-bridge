@@ -14,7 +14,7 @@ def _queue_with_message(tmp_path):
 
 
 def test_unknown_slash_text_goes_to_claude():
-    assert parse_control_command("/remind besok jam 9") is None
+    assert parse_control_command("/cuaca besok jam 9") is None
     assert parse_control_command("halo bro") is None
     assert parse_control_command("!status") == ("status", [])
     assert parse_control_command("/pause") == ("pause", [])

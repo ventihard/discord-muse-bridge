@@ -6,6 +6,9 @@ import os
 import sys
 from pathlib import Path
 
+from .features import (FeatureStore, check_update, create_backup,
+                       list_backups, local_version, render_console,
+                       restore_backup)
 from .queue import BridgeQueue
 from .util import resolve_inside
 
@@ -60,6 +63,48 @@ def main(argv: list[str] | None = None) -> int:
     p_fail.add_argument("--id", required=True)
     p_fail.add_argument("--error", required=True)
     p_fail.add_argument("--reply-file", help="Optional user-facing failure reply")
+
+    p_relay = sub.add_parser("relay-create")
+    p_relay.add_argument("--topic", required=True)
+    p_relay.add_argument("--agents", required=True, help="Comma separated")
+    p_relay.add_argument("--mode", default="sequential", choices=["sequential", "parallel"])
+    p_relay.add_argument("--rounds", type=int, default=1)
+    p_turn = sub.add_parser("relay-turn")
+    p_turn.add_argument("--id", required=True); p_turn.add_argument("--agent", required=True)
+    p_turn.add_argument("--round", type=int, default=1); p_turn.add_argument("--content", required=True)
+    p_sum = sub.add_parser("relay-summary")
+    p_sum.add_argument("--id", required=True); p_sum.add_argument("--summary")
+    sub.add_parser("relays")
+    p_h = sub.add_parser("handoff-create")
+    p_h.add_argument("--title", required=True); p_h.add_argument("--video-path", required=True)
+    p_h.add_argument("--caption", default=""); p_h.add_argument("--hashtags", default="")
+    p_h.add_argument("--cover"); p_h.add_argument("--platforms", default="")
+    p_h.add_argument("--schedule"); p_h.add_argument("--created-by", default="agent2")
+    sub.add_parser("handoff-list")
+    for name in ("handoff-claim", "handoff-complete", "handoff-fail"):
+        pp = sub.add_parser(name); pp.add_argument("--id"); pp.add_argument("--result", default="")
+    p_set = sub.add_parser("settings-set")
+    p_set.add_argument("--channel", required=True); p_set.add_argument("--key", required=True)
+    p_set.add_argument("--value", required=True)
+    p_show = sub.add_parser("settings-show"); p_show.add_argument("--channel", required=True)
+    p_undo = sub.add_parser("settings-undo"); p_undo.add_argument("--channel", required=True)
+    p_rem = sub.add_parser("remind")
+    p_rem.add_argument("--channel", required=True); p_rem.add_argument("--minutes", type=float, required=True)
+    p_rem.add_argument("--text", required=True)
+    sub.add_parser("reminders-due")
+    p_watch = sub.add_parser("watch")
+    p_watch.add_argument("--channel", required=True); p_watch.add_argument("--keyword", required=True)
+    sub.add_parser("watches")
+    sub.add_parser("console")
+    sub.add_parser("plugins")
+    p_pl = sub.add_parser("plugin-set")
+    p_pl.add_argument("--name", required=True)
+    p_pl.add_argument("--enabled", choices=["true", "false"], required=True)
+    sub.add_parser("backup")
+    sub.add_parser("backups")
+    p_restore = sub.add_parser("restore"); p_restore.add_argument("--backup", required=True)
+    p_upd = sub.add_parser("update-check")
+    p_upd.add_argument("--latest"); p_upd.add_argument("--latest-file")
 
     args = parser.parse_args(argv)
     queue, root = _queue(args.data_dir)
@@ -130,6 +175,60 @@ def main(argv: list[str] | None = None) -> int:
         message = queue.fail(args.id, args.error, reply_text=reply)
         print(json.dumps(message.as_dict(), indent=2))
         return 0
+    store = FeatureStore(queue)
+    if args.command == "relay-create":
+        print(json.dumps(store.create_relay(args.topic, args.agents.split(","), args.mode, args.rounds), indent=2)); return 0
+    if args.command == "relay-turn":
+        print(json.dumps(store.add_relay_turn(args.id, args.agent, args.content, args.round), indent=2)); return 0
+    if args.command == "relay-summary":
+        print(json.dumps(store.summarize_relay(args.id, args.summary), indent=2)); return 0
+    if args.command == "relays":
+        print(json.dumps(store.list_relays(), indent=2)); return 0
+    if args.command == "handoff-create":
+        print(json.dumps(store.create_handoff(
+            title=args.title, video_path=args.video_path, caption=args.caption,
+            hashtags=[h for h in args.hashtags.split(",") if h], cover=args.cover,
+            platforms=[x for x in args.platforms.split(",") if x],
+            schedule=args.schedule, created_by=args.created_by), indent=2)); return 0
+    if args.command == "handoff-list":
+        print(json.dumps(store.list_handoffs(), indent=2)); return 0
+    if args.command == "handoff-claim":
+        item = store.claim_handoff(args.id)
+        print(json.dumps(item, indent=2)); return 0 if item else 3
+    if args.command == "handoff-complete":
+        print(json.dumps(store.complete_handoff(args.id, args.result), indent=2)); return 0
+    if args.command == "handoff-fail":
+        print(json.dumps(store.fail_handoff(args.id, args.result), indent=2)); return 0
+    if args.command == "settings-set":
+        print(json.dumps(store.set_setting(args.channel, args.key, args.value), indent=2)); return 0
+    if args.command == "settings-show":
+        print(json.dumps(store.get_settings(args.channel), indent=2)); return 0
+    if args.command == "settings-undo":
+        print(json.dumps(store.undo_setting(args.channel), indent=2)); return 0
+    if args.command == "remind":
+        print(json.dumps(store.create_reminder(args.channel, args.minutes, args.text), indent=2)); return 0
+    if args.command == "reminders-due":
+        print(json.dumps(store.due_reminders(), indent=2)); return 0
+    if args.command == "watch":
+        print(json.dumps(store.create_watch(args.channel, args.keyword), indent=2)); return 0
+    if args.command == "watches":
+        print(json.dumps(store.list_watches(), indent=2)); return 0
+    if args.command == "console":
+        print(render_console(queue, store)); return 0
+    if args.command == "plugins":
+        print(json.dumps(store.list_plugins(), indent=2)); return 0
+    if args.command == "plugin-set":
+        print(json.dumps(store.set_plugin_enabled(args.name, args.enabled == "true"), indent=2)); return 0
+    if args.command == "backup":
+        print(create_backup(root)); return 0
+    if args.command == "backups":
+        print(json.dumps(list_backups(root), indent=2)); return 0
+    if args.command == "restore":
+        print(json.dumps(restore_backup(root, Path(args.backup)), indent=2)); return 0
+    if args.command == "update-check":
+        latest = args.latest or (
+            Path(args.latest_file).read_text(encoding="utf-8").strip() if args.latest_file else local_version())
+        print(json.dumps(check_update(local_version(), latest), indent=2)); return 0
     return 2
 
 

@@ -48,10 +48,17 @@ dalamnya.
 | Kontrol bridge dari DM | Bisa: `!status`, `!queue`, `!pause`, `!resume`, `!cancel`, `!retry`, `!history`, `!help` |
 | Minta Muse cek link pakai browser Muse | Bisa: kirim link di DM biasa atau `!cek <link>`; Discord hanya transport chat |
 | Group privat 2 agen Muse + 1 user | Bisa: agen saling membaca chat hanya saat disuruh `!baca @NamaAgen`, tidak realtime |
+| Relay multi-agen | Bisa: sequential/parallel, ronde, ringkasan moderator (`!relay`, `!relays`) |
+| Handoff video agen 2 | Bisa: paket terstruktur + API lokal 127.0.0.1 berbearer key |
+| Settings per channel | Bisa, dengan `!undo` |
+| Reminder dan watch kata kunci | Bisa: `!remind`, `!watch`, `!watches` |
+| Konsol status | File HTML lokal `data/console.html`, tidak dibuka ke internet |
+| Plugin | Registry manifest JSON saja, tidak menjalankan kode |
+| Backup/update check | Zip tanpa secret; cek versi tanpa jaringan |
 
 Rincian batas kontrolnya ada di [`docs/control.md`](docs/control.md), alur
 browsernya ada di [`docs/browser.md`](docs/browser.md), dan mode dua agen ada
-di [`docs/group.md`](docs/group.md).
+di [`docs/group.md`](docs/group.md), dan paket fitur lokalnya di [`docs/features.md`](docs/features.md).
 
 Kalau akun Discord pemilik diambil orang, orang itu bisa mengirim perintah
 sebagai pemilik. Aktifkan 2FA Discord, buat bot **private**, dan jangan

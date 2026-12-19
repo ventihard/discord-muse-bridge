@@ -300,7 +300,7 @@ class BridgeBot(discord.Client):
         # tasks. They control the queue only; they cannot approve Muse
         # actions, payments, sign-ins, or permission prompts.
         if not message.attachments:
-            control_reply = handle_control_command(self.queue, message.content or "")
+            control_reply = handle_control_command(self.queue, message.content or "", str(message.channel.id))
             if control_reply is not None:
                 for chunk in chunk_text(control_reply):
                     await message.channel.send(chunk)

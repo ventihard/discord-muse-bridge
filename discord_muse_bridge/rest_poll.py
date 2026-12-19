@@ -17,6 +17,7 @@ sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response  # noqa: E402
 
 from .control import handle_control_command
+from .features import FeatureStore
 from .queue import BridgeQueue
 from .util import chunk_text, normalize_link_task, resolve_inside, safe_filename
 
@@ -257,7 +258,7 @@ class RestPoller:
                     pass
             attachments.append(item)
 
-        control_reply = handle_control_command(self.queue, content)
+        control_reply = handle_control_command(self.queue, content, str(channel_id))
         task_text, link_error = normalize_link_task(content)
         if not control_reply and not link_error and self.queue.merge_pending(
             author_id=self.allowed_user_id,
@@ -324,8 +325,24 @@ class RestPoller:
                 enqueued += self._process_message(channel_id, message)
         return {"seen": seen, "enqueued": enqueued, "sent": self.send_outbox()}
 
-    def send_outbox(self) -> int:
+    def send_due_reminders(self) -> int:
+        store = FeatureStore(self.queue)
         sent = 0
+        for reminder in store.due_reminders():
+            try:
+                self.rest.send_text(
+                    reminder["channel_id"], f"⏰ Pengingat: {reminder['text']}")
+                with store._connect() as conn:
+                    conn.execute(
+                        "UPDATE reminders SET status='sent' WHERE id=?",
+                        (reminder["id"],))
+                sent += 1
+            except Exception:
+                break
+        return sent
+
+    def send_outbox(self) -> int:
+        sent = self.send_due_reminders()
         for message in self.queue.claim_outbox():
             channel_id = message.reply_channel_id or message.channel_id
             try:

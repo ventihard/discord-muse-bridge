@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .features import FeatureStore
 from .queue import BridgeQueue
 
 CONTROL_COMMANDS = {
@@ -11,6 +12,8 @@ CONTROL_COMMANDS = {
     "cancel",
     "retry",
     "history",
+    "relay", "relays", "settings", "undo", "remind", "watch", "watches",
+    "plugins", "handoffs",
 }
 
 HELP_TEXT = """**Control bridge Discord**
@@ -25,6 +28,14 @@ HELP_TEXT = """**Control bridge Discord**
 `!history` — 5 pesan terakhir
 `!help` — bantuan ini
 `!cek <link>` — minta Muse membuka dan memeriksa link pakai browser Muse
+`!relay <sequential|parallel> <rounds> @Agen1 @Agen2 <topik>` — buat relay multi-agen
+`!relays` — daftar relay dan statusnya
+`!settings show` / `!settings <key> <value>` — pengaturan channel ini
+`!undo` — batalkan perubahan setting terakhir di channel ini
+`!remind <menit> <teks>` — pengingat
+`!watch <kata kunci>` / `!watches` — pantau kata kunci di channel ini
+`!plugins` — daftar plugin lokal (manifest saja, tidak menjalankan kode)
+`!handoffs` — paket video dari agen 2 yang menunggu
 
 Di channel group privat dua agen:
 `!baca @NamaAgen` — suruh agen itu membaca chat group sejak terakhir dibaca
@@ -66,7 +77,7 @@ def _preview(text: str, limit: int = 80) -> str:
     return one_line or "(lampiran saja)"
 
 
-def handle_control_command(queue: BridgeQueue, content: str) -> str | None:
+def handle_control_command(queue: BridgeQueue, content: str, channel_id: str = "dm") -> str | None:
     """Handle a control command locally. None means: forward to Muse."""
     parsed = parse_control_command(content)
     if parsed is None:
@@ -134,5 +145,76 @@ def handle_control_command(queue: BridgeQueue, content: str) -> str | None:
             for m in recent
         ]
         return "**5 pesan terakhir**\n" + "\n".join(lines)
+
+    
+    store = FeatureStore(queue)
+    if command == "relay":
+        if len(args) < 4:
+            return "Pakai `!relay <sequential|parallel> <rounds> @Agen1 @Agen2 <topik>`."
+        agents = [a for a in args[2:] if a.startswith("@")]
+        topic = " ".join(a for a in args[2:] if not a.startswith("@")) or "relay"
+        try:
+            relay = store.create_relay(topic, agents, args[0], int(args[1]))
+        except ValueError as exc:
+            return f"Relay gagal: {exc}"
+        return f"Relay `{relay['id']}` dibuat ({relay['mode']}, {relay['rounds']} ronde): {', '.join(relay['agents'])} — {relay['topic']}"
+    if command == "relays":
+        relays = store.list_relays()
+        if not relays:
+            return "Belum ada relay."
+        return "**Relay**\n" + "\n".join(
+            f"• `{r['id']}` [{r['status']}] {r['mode']} {r['rounds']} ronde — {_preview(r['topic'])}"
+            for r in relays)
+    if command == "settings":
+        if not args or args[0].lower() == "show":
+            settings = store.get_settings(channel_id)
+            if not settings:
+                return "Belum ada setting di channel ini."
+            return "**Settings channel ini**\n" + "\n".join(
+                f"• `{k}` = {v}" for k, v in settings.items())
+        if len(args) < 2:
+            return "Pakai `!settings <key> <value>` atau `!settings show`."
+        try:
+            result = store.set_setting(channel_id, args[0], " ".join(args[1:]))
+        except ValueError as exc:
+            return f"Setting gagal: {exc}"
+        return f"Setting `{result['key']}` = {result['value']} (undo: `!undo`)"
+    if command == "undo":
+        result = store.undo_setting(channel_id)
+        if result is None:
+            return "Tidak ada perubahan setting yang bisa di-undo di channel ini."
+        return f"Undo: `{result['key']}` kembali ke {result['value'] or '(kosong)'}"
+    if command == "remind":
+        if len(args) < 2:
+            return "Pakai `!remind <menit> <teks>`."
+        try:
+            reminder = store.create_reminder(channel_id, float(args[0]), " ".join(args[1:]))
+        except ValueError as exc:
+            return f"Reminder gagal: {exc}"
+        return f"Pengingat `{reminder['id']}` untuk {reminder['due_at']}: {reminder['text']}"
+    if command == "watch":
+        if not args:
+            return "Pakai `!watch <kata kunci>`."
+        watch = store.create_watch(channel_id, " ".join(args))
+        return f"Watch aktif: “{watch['keyword']}” di channel ini."
+    if command == "watches":
+        watches = store.list_watches(channel_id)
+        if not watches:
+            return "Belum ada watch di channel ini."
+        return "**Watch channel ini**\n" + "\n".join(f"• {w['keyword']}" for w in watches)
+    if command == "plugins":
+        plugins = store.list_plugins()
+        if not plugins:
+            return "Belum ada plugin lokal di data/plugins/*.json."
+        return "**Plugin lokal**\n" + "\n".join(
+            f"• {p['name']} {p['version']} [{'aktif' if p['enabled'] else 'nonaktif'}] {p['description']}"
+            for p in plugins)
+    if command == "handoffs":
+        handoffs = store.list_handoffs()
+        if not handoffs:
+            return "Belum ada paket video dari agen 2."
+        return "**Handoff video**\n" + "\n".join(
+            f"• `{h['id']}` [{h['status']}] {_preview(h['title'])} ({', '.join(h['platforms']) or '-'})"
+            for h in handoffs)
 
     return None
