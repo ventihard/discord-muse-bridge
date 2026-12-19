@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -182,6 +182,45 @@ class BridgeQueue:
             )
             return cur.rowcount == 1
 
+    def merge_pending(
+        self,
+        *,
+        author_id: str,
+        channel_id: str,
+        content: str,
+        attachments: list[dict[str, Any]] | None = None,
+        window_seconds: float = 8.0,
+    ) -> bool:
+        """Append a rapid follow-up to a still-pending message in one channel.
+
+        Token-saving mode: several short Discord messages sent in a burst
+        become one Muse task instead of waking Muse once per bubble.
+        """
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=window_seconds)).isoformat()
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM messages WHERE status='pending' AND author_id=? "
+                "AND channel_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",
+                (str(author_id), str(channel_id), cutoff),
+            ).fetchone()
+            if row is None:
+                return False
+            old_attachments = json.loads(row["attachments_json"] or "[]")
+            old_links = json.loads(row["links_json"] or "[]")
+            merged = (row["content"].rstrip() + "\n" + content.strip()).strip()
+            conn.execute(
+                "UPDATE messages SET content=?, attachments_json=?, links_json=? "
+                "WHERE discord_message_id=? AND status='pending'",
+                (
+                    merged,
+                    json.dumps(old_attachments + (attachments or [])),
+                    json.dumps(old_links + extract_links(content)),
+                    row["discord_message_id"],
+                ),
+            )
+            return True
+
     def pending_count(self) -> int:
         with self._connect() as conn:
             row = conn.execute(
@@ -336,9 +375,28 @@ class BridgeQueue:
         self.set_meta("paused", "1" if paused else "0")
         return paused
 
-    def hook_pending_count(self) -> int:
-        """Pending count for the Muse hook; zero while the bridge is paused."""
-        return 0 if self.is_paused() else self.pending_count()
+    def hook_pending_count(
+        self, *, quiet_seconds: float = 3.0, max_wait_seconds: float = 8.0
+    ) -> int:
+        """Pending count for the Muse hook; zero while paused or batching.
+
+        Token-saving mode waits only until the user has been quiet for
+        ``quiet_seconds`` (3s), and never holds the oldest message longer
+        than ``max_wait_seconds`` (8s).
+        """
+        if self.is_paused():
+            return 0
+        pending = self.list_pending(limit=100)
+        if not pending:
+            return 0
+        now = datetime.now(timezone.utc)
+        oldest = datetime.fromisoformat(pending[0].created_at)
+        newest = datetime.fromisoformat(pending[-1].created_at)
+        if (now - newest).total_seconds() < quiet_seconds and (
+            now - oldest
+        ).total_seconds() < max_wait_seconds:
+            return 0
+        return len(pending)
 
     def counts(self) -> dict[str, int]:
         result = {

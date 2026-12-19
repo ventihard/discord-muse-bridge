@@ -1,8 +1,11 @@
 # Discord Muse Bridge
 
-Bridge privat untuk chat dengan Muse lewat **DM Discord**, khusus satu akun
-Discord. Bot hanya menerima DM dari `DISCORD_ALLOWED_USER_ID`; pesan server,
-bot lain, dan pengguna lain diabaikan.
+Bridge privat untuk chat dengan Muse lewat **DM dan channel Discord**,
+khusus satu akun Discord. Bot hanya menerima pesan dari
+`DISCORD_ALLOWED_USER_ID`. Di DM, chat normal langsung dibalas. Di channel
+server privat, agen hanya bangun dan membalas kalau ditag, misalnya
+`@Onti Mus halo`; pesan channel tanpa tag tidak masuk antrean dan tidak
+memakai token Muse, supaya dua agen dalam satu channel tidak tabrakan.
 
 > Discord belum menjadi channel resmi Muse. Repo ini bukan koneksi native
 > Muse dan tidak mengubah Discord menjadi aplikasi Muse. Ia adalah antrean
@@ -14,7 +17,7 @@ bot lain, dan pengguna lain diabaikan.
 
 ```mermaid
 flowchart LR
-    U[Bro di DM Discord] --> B[Bot Discord privat]
+    U[Bro di DM / channel Discord] --> B[Bot Discord privat]
     B --> Q[(SQLite queue + file lampiran)]
     Q --> H[Hook Muse memeriksa pending]
     H --> W[Worker Muse]
@@ -32,7 +35,9 @@ dalamnya.
 
 | Hal | Status |
 |---|---|
-| Chat teks DM | Bisa |
+| Chat teks DM | Bisa, tanpa tag dan tanpa command |
+| Chat channel server privat | Bisa, hanya kalau agen ditag |
+| Mode hemat token | Pesan pendek beruntun digabung; tunggu 3 detik setelah pesan terakhir, maksimal 8 detik |
 | Kirim gambar/dokumen ke Muse | Bisa, diunduh ke `data/inbox_files/` |
 | Muse mengirim teks panjang | Bisa, dipecah otomatis |
 | Muse mengirim file | Bisa dari `data/outbox_files/` |
@@ -63,10 +68,10 @@ bagikan token bot ke siapa pun.
    manager; jangan kirim token lewat chat, Discord, atau GitHub.
 5. Buat server Discord privat yang hanya berisi kamu dan bot, atau pakai
    server privat yang sudah ada. Undang bot dengan scope `bot` dan permission
-   minimum **View Channel** serta **Send Messages**. Server ini hanya jalan
-   untuk membuka DM dengan bot. Perintah channel server ditolak, kecuali
-   channel group privat dua agen yang dikonfigurasi eksplisit di
-   [`docs/group.md`](docs/group.md).
+   minimum **View Channel**, **Send Messages**, dan **Read Message
+   History**. Server privat ini membuka DM dengan bot dan menjadi tempat
+   channel dua agen. Di channel, hanya pesan yang men-tag agen itu yang
+   diproses.
 6. Di Discord, aktifkan **Settings → Advanced → Developer Mode**, klik kanan
    profilmu, lalu **Copy User ID**. Itu nilai `DISCORD_ALLOWED_USER_ID`.
 
@@ -133,7 +138,7 @@ pending secara lokal; isi DM dibaca worker dari SQLite setelah terbangun.
   database antrean, lampiran, dan log chat tidak boleh pernah ikut ter-commit.
 - Jangan pernah commit `.env`, token, database, lampiran, atau log chat.
 - Bot menolak semua pengguna selain satu User ID yang dikonfigurasi.
-- Bot menolak pesan dari server; hanya DM yang diproses.
+- Di channel server, bot hanya memproses pesan yang men-tag dirinya; pesan tanpa tag tidak membangunkan Muse.
 - Lampiran dibatasi ukuran dan nama filenya dibersihkan.
 - Balasan file hanya boleh berasal dari `data/outbox_files/`.
 - Tindakan yang butuh approval Muse, pembayaran, login, atau kode verifikasi
@@ -148,5 +153,27 @@ pip install pytest
 pytest -q
 ```
 
-Tes mencakup allowlist DM, pemecahan pesan panjang, antrean idempotent,
+Tes mencakup allowlist, tag-only di channel, mode hemat token, pemecahan pesan panjang, antrean idempotent,
 claim/complete/outbox, batas retry, dan penolakan path traversal.
+
+
+## Mode REST polling (Muse Secure Vault)
+
+`discord_muse_bridge/rest_poll.py` adalah jalur yang dipakai Onti Mus:
+token bot tetap di Secure Vault Muse dan hanya surrogate yang mencapai
+proses lokal. Poller membaca DM dan channel teks server privat, menggabung
+pesan pendek beruntun dalam mode hemat token, dan hanya mengantrekan pesan
+channel yang men-tag agen.
+
+```bash
+.venv/bin/python -m discord_muse_bridge.rest_poll \
+  --data-dir data \
+  --allowed-user-id DISCORD_USER_ID \
+  --guild-id DISCORD_GUILD_ID \
+  --bot-id DISCORD_BOT_ID \
+  --agent-name 'Onti Mus' \
+  --interval 1
+```
+
+Jalur ini khusus lingkungan Muse dengan custom connector Discord Bot;
+jangan mengganti surrogate dengan token asli di file atau command.

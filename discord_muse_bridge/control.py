@@ -34,8 +34,10 @@ Di channel group privat dua agen:
 `!group @NamaAgen` — status group agen itu
 Agen tidak membaca atau membalas chat agen lain secara realtime.
 
-Di luar command itu, DM biasa diteruskan ke Muse sebagai tugas. Link di DM
-biasa juga dikenali otomatis, misalnya “cek harga di link ini …”.
+Di DM, chat normal tanpa tanda ! langsung dibalas Muse. Di channel
+server Museng, tag agennya dulu, misalnya @Onti Mus halo. Pesan channel
+tanpa tag tidak membangunkan agen mana pun, biar dua agen tidak tabrakan.
+Link juga dikenali otomatis, misalnya “cek harga di link ini …”.
 Approval pembayaran, login, dan izin sensitif tetap lewat aplikasi Muse."""
 
 

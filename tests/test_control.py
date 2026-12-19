@@ -22,13 +22,13 @@ def test_unknown_slash_text_goes_to_claude():
 
 def test_pause_resume_and_hook_count(tmp_path):
     queue = _queue_with_message(tmp_path)
-    assert queue.hook_pending_count() == 1
+    assert queue.hook_pending_count(quiet_seconds=0) == 1
     assert "pause" in handle_control_command(queue, "!pause")
     assert queue.is_paused()
     assert queue.pending_count() == 1
     assert queue.hook_pending_count() == 0
     assert "aktif" in handle_control_command(queue, "!resume")
-    assert queue.hook_pending_count() == 1
+    assert queue.hook_pending_count(quiet_seconds=0) == 1
 
 
 def test_status_queue_history_and_cancel(tmp_path):
