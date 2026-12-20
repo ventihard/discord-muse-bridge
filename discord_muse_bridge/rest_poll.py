@@ -195,14 +195,11 @@ class RestPoller:
 
     def _is_addressed(self, message: dict[str, Any], content: str) -> bool:
         """True only when this agent is tagged by Discord mention or @name."""
-        if self.bot_id:
-            if any(
-                str(item.get("id")) == self.bot_id
-                for item in message.get("mentions") or []
-            ):
-                return True
-            if re.search(rf"<@!?{re.escape(self.bot_id)}>", content):
-                return True
+        if self.bot_id and re.search(rf"<@!?{re.escape(self.bot_id)}>", content):
+            return True
+        # Do not trust the mentions array alone: Discord adds the replied-to
+        # author there, which would wake this agent for a message explicitly
+        # tagging only the other agent.
         names = {self.agent_name, self.agent_name.split()[0]}
         return any(
             re.search(rf"@{re.escape(name)}\b", content, re.IGNORECASE)

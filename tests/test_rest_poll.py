@@ -131,3 +131,22 @@ def test_outbox_claim_prevents_duplicate_sends(tmp_path):
     poller.queue.complete("501", "balasan")
     assert len(poller.queue.claim_outbox()) == 1
     assert poller.queue.claim_outbox() == []
+
+
+def test_reply_mention_of_this_agent_does_not_wake_it(tmp_path):
+    rest = FakeGuildRest()
+    rest.batches = [
+        [], [], [],
+        [{
+            "id": "403", "author": {"id": "42"},
+            "content": "<@111> halo agen lain",
+            "mentions": [{"id": "111"}, {"id": "999"}],
+        }],
+    ]
+    poller = RestPoller(
+        data_dir=tmp_path, allowed_user_id="42", guild_id="777",
+        bot_id="999", agent_name="Onti Mus", rest=rest,
+    )
+    poller.poll_once()
+    assert poller.poll_once()["enqueued"] == 0
+    assert poller.queue.pending_count() == 0
